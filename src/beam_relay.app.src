@@ -1,9 +1,0 @@
-{application, beam_relay,
- [{description, "One-room chat across three equal BEAM nodes"},
-  {vsn, "1.0.0"},
-  {modules, [beam_relay_app, beam_relay_sup, relay_room, relay_peers, relay_http, relay_text, relay_gui, relay_ctl]},
-  {registered, [beam_relay_sup, relay_core, relay_room, relay_peers, relay_conn_sup, relay_gui]},
-  {applications, [kernel, stdlib]},
-  {mod, {beam_relay_app, []}},
-  %% Overridden per node on the command line by ./relay.
-  {env, [{port, 4001}, {peers, []}, {gui, false}]}]}.

@@ -1,0 +1,16 @@
+diff --git a/src/chat_store.erl b/src/chat_store.erl
+index 96234d6..c5d1e06 100644
+--- a/src/chat_store.erl
++++ b/src/chat_store.erl
+@@ -42,4 +42,10 @@ format_message(#{from := From, text := Text, time := {H, M, _}} = Msg) ->
+                  _ -> ""
+              end,
+     lists:flatten(io_lib:format("[~2..0B:~2..0B] ~ts: ~ts~ts",
+-                                [H, M, From, Text, Suffix])).
++                                [H, M, From, expand(Text), Suffix])).
++
++%% Added live with chat_hot:upgrade() in the hot code swap demo.
++expand("/flip") -> "(╯°□°)╯︵ ┻━┻";
++expand("/shrug") -> "¯\\_(ツ)_/¯";
++expand("/hot") -> "[new code] this line was formatted by code loaded mid-chat";
++expand(Text) -> Text.
