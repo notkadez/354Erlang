@@ -18,6 +18,11 @@
 %%   {message, Conv, FromNode, Msg}    (Msg is a chat_store message, dir = in)
 %%   {room_join, Room, Node, Username}
 %%   {room_leave, Room, Node, Username} (left, or its node went down)
+%%   {upgraded, FromNode, Modules}     (chat_hot loaded new code here)
+%%
+%% Runs under chat_sup, which restarts it after a crash. A restarted server
+%% starts empty: init/1 greets every connected node again, so peers come
+%% back as peer_up events, and the subscriber rejoins its rooms.
 -module(chat_server).
 -behaviour(gen_server).
 
@@ -142,6 +147,10 @@ handle_cast({member, Room, Node, Name}, S) ->
     {noreply, add_member(Room, Node, Name, S)};
 handle_cast({left, Room, Node}, S) ->
     {noreply, remove_member(Room, Node, S)};
+%% chat_hot loaded new code on this node (pushed from FromNode).
+handle_cast({upgraded, FromNode, Mods}, S) ->
+    notify({upgraded, FromNode, Mods}, S),
+    {noreply, S};
 %% Dropped if we aren't in Room (e.g. it was sent just as we left).
 handle_cast({room_msg, Room, Node, Name, Text}, S) ->
     case maps:is_key(Room, S#state.rooms) of

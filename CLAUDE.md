@@ -22,7 +22,7 @@ new test seams with the user before writing tests at them.
 
 ## Architecture
 
-Five modules, minimal OTP (no `.app` file or supervisor by design):
+Seven modules, minimal OTP (one supervisor, no `.app` file):
 
 - `chat`: entry point. `start/0` spawns a runner (so `-s` returns and boot
   finishes) that starts `chat_gui` and calls `init:stop()` when it exits.
@@ -45,8 +45,9 @@ Five modules, minimal OTP (no `.app` file or supervisor by design):
   plain Erlang nodes are ignored. It sends `{chat_server, Event}` to the
   subscriber, where Event is `{peer_up, Node, Name}`, `{peer_down, Node}`,
   `{unreachable, Node}`, `{message, Conv, FromNode, Msg}`,
-  `{room_join, Room, Node, Name}` or `{room_leave, Room, Node, Name}` (sent for a
-  leave and also when a member's node goes down). `connect/1`, `scan/0`,
+  `{room_join, Room, Node, Name}`, `{room_leave, Room, Node, Name}` (sent for a
+  leave and also when a member's node goes down) or
+  `{upgraded, FromNode, Mods}`. `connect/1`, `scan/0`,
   `join/1` and `leave/1` are casts that return `ok` at once. Each ping runs
   in its own spawned process, because a ping can block for seconds and must
   stall neither the GUI nor the server. `send(Conv, Text)` returns the
@@ -62,6 +63,19 @@ Five modules, minimal OTP (no `.app` file or supervisor by design):
   between nodes never reuse a tag of a local command (`{join, Room}`,
   `{leave, Room}`), and `recipients/3` is the one place that decides who a
   `send` goes to.
+- `chat_sup`: `one_for_one` supervisor over `chat_server` (5 restarts in
+  10 s). `chat_gui` starts it (so the GUI is its parent) and **monitors**
+  `chat_server` instead of linking: on `'DOWN'` it polls for the new
+  server, rejoins rooms whose `#state.rooms` value is `true`, and hides join
+  notices for 1.5 s. Calls into `chat_server` from the GUI catch
+  `exit:{noproc, _}` for the gap.
+- `chat_hot`: `upgrade/0` = `make:all()`, then `push(changed())`. `push/1`
+  loads each module on this node and every chat peer with
+  `erpc:multicall(Nodes, chat_hot, install, ...)` and casts
+  `{upgraded, FromNode, Mods}` to each `chat_server` (subscriber event
+  `{upgraded, FromNode, Mods}`; the GUI redraws the open chat). It relies on
+  fully qualified calls into our modules. Don't hot-load a change to a
+  `#state{}` record shape: the running process would crash.
 - `chat_store`: pure. Owns the message type (`message/4`, `undelivered/1`),
   history per conversation, unread counts and `format_message/1`.
 - `chat_util`: helpers. `validate_username/1`, `parse_target/2` (Connect

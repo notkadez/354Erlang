@@ -4,6 +4,9 @@ A peer-to-peer instant messenger written in Erlang with a wxWidgets GUI.
 There is no server: every running copy is an Erlang node, and peers talk
 to each other directly over Distributed Erlang.
 
+Demo video (65 s, every feature, recorded from the real windows):
+[demo/cs354-chat-demo.mp4](demo/cs354-chat-demo.mp4)
+
 ## Requirements
 
 - Erlang/OTP **27 or later** with the `wx` application (included in the standard
@@ -73,6 +76,41 @@ room and sends each message directly to every other member. A room exists
 for as long as anyone is in it. Room names follow the username rules. A
 user whose app closes is dropped from their rooms and must rejoin.
 
+## Crash recovery and hot code swap
+
+Networking runs under a supervisor (`chat_sup`). If `chat_server` crashes,
+the supervisor restarts it right away. The window stays open
+and keeps every conversation, peers reconnect on their own, and the window
+rejoins your rooms. The status bar says what happened.
+
+New code can be loaded into every running copy without restarting anyone
+(`chat_hot`). For both demos, start each user with a shell (no `-noshell`)
+from the project folder:
+
+```
+erl -sname alice -setcookie cs354chat -pa ebin -s chat start
+```
+
+1. **Crash:** in bob's shell, run `exit(whereis(chat_server), kill).` Bob's
+   window says the chat service was restarted, and messages keep flowing.
+2. **Hot swap:** send `/flip` in a room. It shows as plain text. Then:
+   ```
+   git apply demo/hot-swap.patch
+   ```
+   and in any one user's shell:
+   ```
+   chat_hot:upgrade().
+   ```
+   This rebuilds, then loads the changed module into every connected user.
+   Each window reports the swap, and `/flip` now shows as `(╯°□°)╯︵ ┻━┻`,
+   including the message sent before the upgrade. `/shrug` and `/hot` work
+   too. Nobody restarted or lost history. Undo with
+   `git apply -R demo/hot-swap.patch`.
+
+Hot swap works for changes that keep each process's state the same shape.
+Adding a field to the `#state{}` record of `chat_gui` or `chat_server`
+needs a restart.
+
 ## Chatting across computers
 
 Type `bob@HOSTNAME` in the **Peer or #room** box and click **Connect**. This uses
@@ -95,6 +133,8 @@ e.g. `eunit:test([chat_store], [verbose])`.
 
 - History is kept in memory only and is lost when the app quits.
 - Messages are not queued for offline peers.
+- Messages sent to a user in the millisecond while their chat service
+  restarts are lost (nothing is queued).
 - Rooms can't be discovered: you need to know a room's name to join it.
   There are no invitations, private rooms or member-list panel.
 - Security: the cookie is a shared password, not encryption. Any node

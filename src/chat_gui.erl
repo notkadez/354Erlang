@@ -1,8 +1,10 @@
 %% wx GUI: login dialog, then the main chat window.
 %%
-%% This wx_object owns the wx environment. It starts chat_server with
-%% itself as subscriber, so network events arrive in handle_info/2 as
-%% {chat_server, Event}. It also owns the chat_store (history/unread).
+%% This wx_object owns the wx environment. It starts chat_sup (which runs
+%% chat_server) with itself as subscriber, so network events arrive in
+%% handle_info/2 as {chat_server, Event}. It also owns the chat_store
+%% (history/unread), so a crash of chat_server loses no history: the window
+%% monitors the server and, once chat_sup has restarted it, rejoins rooms.
 -module(chat_gui).
 -behaviour(wx_object).
 
@@ -22,7 +24,9 @@
                 store,                %% chat_store
                 peers = #{},          %% Node => #{name, online}
                 rooms = #{},          %% Room => joined (boolean)
-                selected}).           %% Conv ({direct, Node} | {room, Room}) | undefined
+                selected,             %% Conv ({direct, Node} | {room, Room}) | undefined
+                server,               %% monitor ref on chat_server | undefined (restarting)
+                quiet_until = 0}).    %% monotonic ms: hide join notices until then
 
 %% {ok, Pid} | {error, cancelled}
 start() ->
@@ -38,10 +42,10 @@ init([]) ->
     wx:new(),
     case login_or_existing_node() of
         {ok, Username} ->
-            {ok, _} = chat_server:start_link(Username, self()),
+            {ok, _} = chat_sup:start_link(Username, self()),
             S = build_window(Username),
             chat_server:scan(),
-            {S#state.frame, S};
+            {S#state.frame, S#state{server = monitor(process, chat_server)}};
         cancelled ->
             wx:destroy(),
             {stop, cancelled}
@@ -98,11 +102,40 @@ handle_info({chat_server, {message, Conv, _From, Msg}}, S) ->
             {noreply, S1}
     end;
 handle_info({chat_server, {room_join, Room, _Node, Name}}, S) ->
-    status(S, Name ++ " joined #" ++ Room ++ "."),
+    case erlang:monotonic_time(millisecond) < S#state.quiet_until of
+        true -> ok;   %% existing members answering our rejoin after a restart
+        false -> status(S, Name ++ " joined #" ++ Room ++ ".")
+    end,
     {noreply, S};
 handle_info({chat_server, {room_leave, Room, _Node, Name}}, S) ->
     status(S, Name ++ " left #" ++ Room ++ "."),
     {noreply, S};
+handle_info({chat_server, {upgraded, From, Mods}}, S) ->
+    {Who, _} = chat_util:split_node(From),
+    Names = lists:join(", ", [atom_to_list(M) || M <- Mods]),
+    status(S, lists:flatten(["Hot code swap from ", Who, ": ", Names,
+                             " loaded live. Nothing restarted."])),
+    redraw(S),
+    {noreply, S};
+%% chat_server crashed. chat_sup restarts it; wait for the new one.
+handle_info({'DOWN', Ref, process, _, _}, #state{server = Ref} = S) ->
+    status(S, "Chat service crashed. Its supervisor is restarting it..."),
+    self() ! find_server,
+    {noreply, S#state{server = undefined}};
+handle_info(find_server, S) ->
+    case whereis(chat_server) of
+        undefined ->
+            erlang:send_after(20, self(), find_server),
+            {noreply, S};
+        Pid ->
+            %% Peers return by themselves (the new server greets every
+            %% connected node); rooms have to be joined again.
+            [ok = chat_server:join(R) || {R, true} <- maps:to_list(S#state.rooms)],
+            status(S, "Chat service restarted by its supervisor. Back online, "
+                      "history kept."),
+            Quiet = erlang:monotonic_time(millisecond) + 1500,
+            {noreply, S#state{server = monitor(process, Pid), quiet_until = Quiet}}
+    end;
 handle_info(_Msg, S) ->
     {noreply, S}.
 
@@ -276,13 +309,21 @@ do_send(#state{selected = Conv, input = Input} = S) ->
         "" ->
             S;
         Text ->
-            Msg = case chat_server:send(Conv, Text) of
-                      {ok, M} -> M;
-                      {error, Why, M} -> status(S, send_error(Why)), M
-                  end,
-            wxTextCtrl:clear(Input),
-            append_line(S, Msg),
-            S#state{store = chat_store:add_message(Conv, Msg, S#state.store)}
+            try chat_server:send(Conv, Text) of
+                Result ->
+                    Msg = case Result of
+                              {ok, M} -> M;
+                              {error, Why, M} -> status(S, send_error(Why)), M
+                          end,
+                    wxTextCtrl:clear(Input),
+                    append_line(S, Msg),
+                    S#state{store = chat_store:add_message(Conv, Msg, S#state.store)}
+            catch
+                %% Caught mid-restart: keep the text so it can be resent.
+                exit:{noproc, _} ->
+                    status(S, "Chat service is restarting. Press Send again."),
+                    S
+            end
     end.
 
 send_error(offline) -> "Not delivered: that peer is offline.";
@@ -304,10 +345,7 @@ do_leave(S) ->
 select(Conv, S) ->
     Store = chat_store:mark_read(Conv, S#state.store),
     S1 = S#state{selected = Conv, store = Store},
-    Lines = [chat_store:format_message(M) || M <- chat_store:history(Conv, Store)],
-    wxTextCtrl:setValue(S1#state.history, lists:join("\n", Lines)),
-    wxTextCtrl:showPosition(S1#state.history,
-                            wxTextCtrl:getLastPosition(S1#state.history)),
+    redraw(S1),
     wxWindow:setFocus(S1#state.input),
     case joined_room(S1) of
         {ok, Room} -> show_members(Room, S1);
@@ -316,6 +354,15 @@ select(Conv, S) ->
     refresh(S1),
     S1.
 
+%% Re-renders the open conversation's history (also after a hot code swap,
+%% so a new chat_store:format_message/1 shows on old messages too).
+redraw(#state{selected = undefined}) ->
+    ok;
+redraw(#state{selected = Conv, store = Store, history = H}) ->
+    Lines = [chat_store:format_message(M) || M <- chat_store:history(Conv, Store)],
+    wxTextCtrl:setValue(H, lists:join("\n", Lines)),
+    wxTextCtrl:showPosition(H, wxTextCtrl:getLastPosition(H)).
+
 %% {ok, Room} if the selection is a room we are still in, else none.
 joined_room(#state{selected = {room, Room}, rooms = Rooms})
   when map_get(Room, Rooms) =:= true ->
@@ -323,7 +370,8 @@ joined_room(#state{selected = {room, Room}, rooms = Rooms})
 joined_room(_) -> none.
 
 show_members(Room, S) ->
-    Others = [Name || {_Node, Name} <- chat_server:members(Room)],
+    Members = try chat_server:members(Room) catch exit:{noproc, _} -> [] end,
+    Others = [Name || {_Node, Name} <- Members],
     status(S, lists:flatten(["Members of #", Room, ": ",
                              lists:join(", ", ["you" | Others])])).
 

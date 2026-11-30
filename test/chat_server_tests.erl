@@ -29,7 +29,9 @@ chat_server_test_() ->
        fun joining_during_the_handshake_finds_existing_members/1,
        fun rejoining_after_leaving_restores_delivery/1,
        fun every_member_learns_of_a_join_and_a_leave/1,
-       fun member_going_offline_is_removed_for_every_other_member/1]}}.
+       fun member_going_offline_is_removed_for_every_other_member/1,
+       fun supervisor_restarts_a_crashed_server_and_peers_return/1,
+       fun hot_push_loads_new_code_on_every_peer/1]}}.
 
 %%--------------------------------------------------------------------
 %% Tests
@@ -257,8 +259,88 @@ member_going_offline_is_removed_for_every_other_member(_) ->
                      erpc:call(Bob, chat_server, members, ["general"]))
     end.
 
+supervisor_restarts_a_crashed_server_and_peers_return(_) ->
+    fun() ->
+        {ok, Sup} = chat_sup:start_link("alice", relay(alice)),
+        {_, Bob} = start_chat_peer("bob"),
+        ok = chat_server:connect(Bob),
+        {peer_up, Bob, "bob"} = saw(alice),
+        {peer_up, _, "alice"} = saw(bob),
+        Old = whereis(chat_server),
+        exit(Old, kill),
+        New = wait_for_restart(Old, 50),
+        ?assert(is_pid(New)),
+        %% The new server greets bob again, and bob is a peer once more.
+        ?assertEqual({peer_up, Bob, "bob"}, saw(alice)),
+        ?assertEqual([{Bob, "bob"}], chat_server:peers()),
+        {ok, _} = chat_server:send({direct, Bob}, "still here"),
+        ?assertMatch({message, _, _, #{text := "still here"}}, saw(bob)),
+        stop_sup(Sup)
+    end.
+
+%% Builds a tiny module twice (v1 then v2) and checks that chat_hot loads
+%% each version on alice and bob, and that both chat_servers report it.
+hot_push_loads_new_code_on_every_peer(_) ->
+    fun() ->
+        start_alice(),
+        {_, Bob} = start_connected_bob(),
+        Alice = node(),
+        Dir = filename:join(filename:basedir(user_cache, "chat_hot_test"),
+                            integer_to_list(erlang:unique_integer([positive]))),
+        ok = filelib:ensure_path(Dir),
+        true = code:add_patha(Dir),
+        try
+            write_probe(Dir, 1),
+            {module, hot_probe} = code:load_file(hot_probe),
+            ?assertEqual({ok, [hot_probe]}, chat_hot:push([hot_probe])),
+            ?assertEqual({upgraded, Alice, [hot_probe]}, saw(alice)),
+            ?assertEqual({upgraded, Alice, [hot_probe]}, saw(bob)),
+            ?assertEqual(1, erpc:call(Bob, hot_probe, version, [])),
+            write_probe(Dir, 2),
+            ?assert(lists:member(hot_probe, changed_in(Dir))),
+            {ok, [hot_probe]} = chat_hot:push([hot_probe]),
+            {upgraded, Alice, _} = saw(alice),
+            {upgraded, Alice, _} = saw(bob),
+            ?assertEqual(2, hot_probe:version()),
+            ?assertEqual(2, erpc:call(Bob, hot_probe, version, []))
+        after
+            code:del_path(Dir),
+            code:purge(hot_probe),
+            code:delete(hot_probe),
+            code:purge(hot_probe),
+            file:del_dir_r(Dir)
+        end
+    end.
+
 %%--------------------------------------------------------------------
 %% Fixtures and helpers
+
+wait_for_restart(_Old, 0) -> undefined;
+wait_for_restart(Old, N) ->
+    case whereis(chat_server) of
+        Pid when is_pid(Pid), Pid =/= Old -> Pid;
+        _ -> timer:sleep(20), wait_for_restart(Old, N - 1)
+    end.
+
+stop_sup(Sup) ->
+    unlink(Sup),
+    Ref = monitor(process, Sup),
+    exit(Sup, shutdown),
+    receive {'DOWN', Ref, process, Sup, _} -> ok end.
+
+write_probe(Dir, Version) ->
+    Src = filename:join(Dir, "hot_probe.erl"),
+    ok = file:write_file(Src, io_lib:format(
+           "-module(hot_probe).~n-export([version/0]).~nversion() -> ~b.~n",
+           [Version])),
+    {ok, hot_probe} = compile:file(Src, [{outdir, Dir}]).
+
+%% chat_hot:changed/0 only looks in our ebin, so check the probe's own dir
+%% the same way it does.
+changed_in(Dir) ->
+    [M || F <- filelib:wildcard(filename:join(Dir, "*.beam")),
+          {ok, {M, Md5}} <- [beam_lib:md5(F)],
+          M:module_info(md5) =/= Md5].
 
 go_online() ->
     case is_alive() of
