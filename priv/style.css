@@ -1,0 +1,64 @@
+:root {
+  --ground: #061a36; --panel: #0d2850; --rule: #2d5288;
+  --text: #f6f9ff; --soft: #b9cdec;
+  --A: #ffce4a; --B: #62e3c4; --C: #ffa6cb; --down: #ff7a6b;
+  font: 17px/1.45 "Ubuntu Sans", Ubuntu, "Segoe UI", system-ui, sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; margin: 0; }
+body { display: flex; flex-direction: column; background: var(--ground); color: var(--text); }
+:focus-visible { outline: 3px solid #fff; outline-offset: 2px; }
+p { margin: 0; }
+.A { --node: var(--A); } .B { --node: var(--B); } .C { --node: var(--C); }
+
+/* The trunk line: this node in the middle, its own links to each peer. */
+header { padding: 16px 18px 12px; background: var(--panel); border-bottom: 1px solid var(--rule); }
+#trunk { display: flex; align-items: flex-start; justify-content: center; min-height: 86px; }
+.station { width: 92px; text-align: center; font-size: 14px; color: var(--soft); }
+.station b { display: grid; place-items: center; width: 48px; height: 48px; margin: 4px auto 6px;
+  border: 3px solid var(--node); border-radius: 50%; color: var(--node); font-size: 22px; line-height: 1; }
+.station.here b { width: 56px; height: 56px; margin-top: 0; background: var(--node); color: var(--ground); font-size: 28px; }
+.station.here { color: var(--text); font-weight: 600; }
+.station.lost b { border-style: dashed; border-color: var(--down); color: var(--down); }
+.station.lost { color: var(--down); font-weight: 600; }
+.line { flex: 0 1 60px; height: 4px; margin-top: 26px; background: var(--text); }
+.line.lost { background: repeating-linear-gradient(90deg, var(--down) 0 8px, transparent 8px 18px); }
+#link { text-align: center; font-weight: 600; margin-top: 8px; }
+#identity, #vitals { text-align: center; color: var(--soft); font-size: 14px; }
+#vitals { font-family: "Ubuntu Mono", "DejaVu Sans Mono", monospace; }
+.offline #vitals { opacity: .45; }
+.offline #link { color: var(--down); }
+.offline #trunk { opacity: .45; }
+
+#log { flex: 1; overflow-y: auto; padding: 14px 18px; }
+.msg { margin-bottom: 14px; padding-left: 12px; border-left: 4px solid var(--node); overflow-wrap: anywhere; }
+.msg .who { color: var(--node); font-weight: 700; }
+.msg .where { color: var(--soft); font-size: 14px; }
+.msg .body { font-size: 18px; }
+.receipt { color: var(--soft); font-size: 14px; }
+.receipt.partial { color: var(--down); font-weight: 600; }
+.note { margin-bottom: 14px; color: var(--soft); font-size: 15px; }
+.note.down { color: var(--down); font-weight: 600; }
+.note.up { color: var(--text); font-weight: 600; }
+.note.sync { color: #9fe8ff; font-weight: 600; padding: 6px 10px; border: 1px solid #3b7fa8; border-radius: 4px; }
+
+/* Inside the wall the cluster dashboard shows the vital signs, so tighten up. */
+.embedded header { padding: 10px 14px 8px; }
+.embedded #trunk { min-height: 66px; }
+.embedded .station b { width: 38px; height: 38px; font-size: 18px; margin: 2px auto 4px; }
+.embedded .station.here b { width: 44px; height: 44px; font-size: 22px; }
+.embedded .line { margin-top: 20px; }
+.embedded #vitals { display: none; }
+.embedded #log { padding: 10px 14px; }
+.embedded #composer { padding: 8px 14px 10px; }
+
+#composer { display: grid; grid-template-columns: 8.5em 1fr auto; gap: 8px; align-items: end;
+  padding: 12px 18px 16px; background: var(--panel); border-top: 1px solid var(--rule); }
+#error { grid-column: 1 / -1; padding: 8px 10px; background: var(--down); color: #1b0400; font-weight: 600; border-radius: 4px; }
+label { font-size: 14px; color: var(--soft); min-width: 0; }
+input { display: block; width: 100%; padding: 9px 10px; font: inherit; font-size: 17px; color: var(--text);
+  background: var(--ground); border: 1px solid var(--rule); border-radius: 4px; }
+button { padding: 10px 16px; font: inherit; font-weight: 700; color: var(--ground); background: var(--text);
+  border: 0; border-radius: 4px; cursor: pointer; }
+button:disabled { opacity: .5; cursor: default; }
+@media (max-width: 420px) { #composer { grid-template-columns: 1fr auto; } #composer label:first-of-type { grid-column: 1 / -1; } }

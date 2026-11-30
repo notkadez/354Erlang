@@ -1,0 +1,298 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Beam Relay slides</title>
+<link rel="icon" href="data:,">
+<style>
+  :root { --ground:#061a36; --panel:#0d2850; --rule:#2d5288; --text:#f6f9ff; --soft:#b9cdec; --A:#ffce4a; --B:#62e3c4; --C:#ffa6cb; --down:#ff7a6b;
+    font: 2.2vw/1.4 "Ubuntu Sans", Ubuntu, "Segoe UI", system-ui, sans-serif; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--ground); color: var(--text); }
+  section { display: none; height: 100vh; padding: 4.5vh 5vw; flex-direction: column; justify-content: center; }
+  section.on { display: flex; }
+  h1 { font-size: 5.4vw; line-height: 1.05; margin: 0 0 2vh; }
+  h2 { font-size: 3.4vw; line-height: 1.15; margin: 0 0 3vh; }
+  p { margin: 0 0 1.6vh; max-width: 44em; } ul, ol { margin: 0; padding-left: 1.2em; } li { margin-bottom: 1.5vh; max-width: 40em; }
+  .soft { color: var(--soft); } .a { color: var(--A); } .b { color: var(--B); } .c { color: var(--C); } .down { color: var(--down); }
+  code, pre { font-family: "Ubuntu Mono", "DejaVu Sans Mono", Consolas, monospace; }
+  pre { margin: 0 0 2vh; padding: 2vh 1.6vw; background: var(--panel); border-left: .4vw solid var(--A); font-size: 1.65vw; line-height: 1.4; }
+  table { border-collapse: collapse; font-size: 1.95vw; } td { padding: .9vh 2vw .9vh 0; vertical-align: top; border-bottom: 1px solid var(--rule); }
+  td:first-child { font-weight: 700; white-space: nowrap; }
+  .cols { display: grid; grid-template-columns: 1fr 1fr; gap: 4vw; align-items: start; } svg { width: 100%; max-height: 62vh; }
+  img { max-width: 100%; max-height: 70vh; align-self: flex-start; border: 1px solid var(--rule); }
+  small { font-size: 1.35vw; color: var(--soft); }
+  aside { display: none; position: fixed; inset: auto 0 0 0; max-height: 34vh; overflow: auto; padding: 2vh 5vw; background: #fff; color: #061a36; font-size: 1.45vw; }
+  body.notes section.on aside { display: block; } body.notes section { height: 66vh; padding-top: 2vh; padding-bottom: 2vh; } body.notes img { max-height: 44vh; } body.notes { font-size: 80%; }
+  body.notes h1 { font-size: 4vw; } body.notes h2 { font-size: 2.5vw; margin-bottom: 1.5vh; } body.notes section { font-size: 1.65vw; } body.notes pre { font-size: 1.3vw; } body.notes table { font-size: 1.5vw; } body.notes svg { max-height: 40vh; }
+  .kicker { margin: 0 0 1.2vh; color: var(--soft); text-transform: uppercase; letter-spacing: .14em; font-size: 1.25vw; font-weight: 700; }
+  #count { position: fixed; right: 1.5vw; top: 1.5vh; font-size: 1.2vw; color: var(--soft); }
+  @media print { #count { display: none; } section { display: flex !important; height: auto; min-height: 95vh; break-after: page; } aside { display: block !important; position: static; max-height: none; margin-top: 3vh; } body { -webkit-print-color-adjust: exact; print-color-adjust: exact; } }
+</style>
+</head>
+<body>
+<div id="count"></div>
+
+<section>
+  <h1>Beam Relay</h1>
+  <p>Peer-to-peer instant messaging in Erlang,<br>with a desktop window built on wx, Erlang's graphics system.</p>
+  <p>Kill a node and the others keep talking. Upgrade the code while it runs.</p>
+  <p class="soft">CS 354 final project</p>
+  <aside>Speaker: We built an instant messaging app where the interesting part isn't the chat. It's that there's no server in the middle. Say your names. The talk follows the proposal: history, features, project background, demo, questions. Press N to hide these notes, arrow keys to move. About 30 seconds.</aside>
+</section>
+
+<section>
+  <p class="kicker">History</p>
+  <h2>Erlang came from telephone switches</h2>
+  <table>
+    <tr><td>1986</td><td>Joe Armstrong, Robert Virding and Mike Williams start Erlang at Ericsson. The first version is written in Prolog.</td></tr>
+    <tr><td>1992</td><td>Work begins on the BEAM virtual machine.</td></tr>
+    <tr><td>Feb 1998</td><td>Ericsson Radio Systems bans Erlang for new in-house products.</td></tr>
+    <tr><td>March 1998</td><td>Ericsson announces the AXD301 switch, with over a million lines of Erlang.</td></tr>
+    <tr><td>Dec 1998</td><td>Erlang is released as open source.</td></tr>
+  </table>
+  <p><small>Sources: Wikipedia, "Erlang (programming language)"; erlang.org academic FAQ.</small></p>
+  <aside>Speaker: A phone switch handles many calls at once, must not stop, and has to survive one call's bug. Those needs shaped the language. The "nine nines" availability figure for the AXD301 is often repeated; it's a reported number, so we don't claim it as measured. Being banned and open-sourced in the same year is the fun detail. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Erlang features</p>
+  <h2>The language features we used</h2>
+  <table>
+    <tr><td>Processes</td><td>Cheap and isolated. Each window and browser connection gets its own.</td></tr>
+    <tr><td>Messages</td><td>Processes share no memory. They send copies to each other.</td></tr>
+    <tr><td>Pattern matching</td><td>A process picks what to do by the shape of the message.</td></tr>
+    <tr><td>Distribution</td><td>Sending to a process on another machine looks the same as sending locally.</td></tr>
+    <tr><td>Monitors</td><td>The runtime tells you when a process or node dies.</td></tr>
+    <tr><td>Supervisors</td><td>A process whose job is restarting other processes.</td></tr>
+    <tr><td>Hot code loading</td><td>Load a new version of a module into a running system.</td></tr>
+    <tr><td>wx</td><td>Erlang's graphics system. Clicks and key presses arrive as messages.</td></tr>
+  </table>
+  <aside>Speaker: Everything on this list appears in our source. Erlang is dynamically typed, variables are assigned once, and there are no loops, only recursion: look at accept/1 and event_loop/1 in relay_http.erl. The BEAM schedules processes preemptively, so one busy connection doesn't starve the rest. wx ships with Erlang/OTP; it wraps the wxWidgets C++ toolkit, and the observer and debugger tools that come with Erlang are built on it. About 1.5 minutes.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>What we set out to build</h2>
+  <table>
+    <tr><td>Proposal</td><td>An instant messaging app in Erlang, peer-to-peer, with a GUI using Erlang's graphics system.</td></tr>
+    <tr><td>Why P2P</td><td>Distributed communication is what Erlang was made for.</td></tr>
+    <tr><td>How we worked</td><td>AI option 1: each of us built a version with AI, then we combined the best.</td></tr>
+    <tr><td>This version</td><td>Three equal nodes on one machine, a wx window per node, plus a browser view.</td></tr>
+  </table>
+  <aside>Speaker: Recap the proposal in one breath. Then say which version you are about to show and what it adds: fault tolerance, catching up after a crash, and upgrading code while it runs, which the introduction of our proposal promised. If the group merged versions, say what came from where. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>Three peers, no center</h2>
+  <div class="cols">
+    <svg viewBox="0 0 520 400" role="img" aria-label="Nodes A, B and C each linked to the other two, each with its own window and browsers">
+      <g stroke="#f6f9ff" stroke-width="5"><path d="M260 110 130 270"/><path d="M260 110 390 270"/><path d="M130 270H390"/></g>
+      <g stroke="#b9cdec" stroke-width="3" stroke-dasharray="3 7"><path d="M260 110V30"/><path d="M130 270 60 360"/><path d="M390 270 460 360"/></g>
+      <g font-family="sans-serif" font-size="34" font-weight="700" text-anchor="middle" fill="#061a36">
+        <circle cx="260" cy="110" r="44" fill="#ffce4a"/><text x="260" y="122">A</text>
+        <circle cx="130" cy="270" r="44" fill="#62e3c4"/><text x="130" y="282">B</text>
+        <circle cx="390" cy="270" r="44" fill="#ffa6cb"/><text x="390" y="282">C</text></g>
+      <g font-family="sans-serif" font-size="19" fill="#b9cdec" text-anchor="middle"><text x="260" y="22">window + port 4001</text><text x="100" y="388">window + port 4002</text><text x="420" y="388">window + port 4003</text></g>
+    </svg>
+    <ul>
+      <li>Same code on every node. Only the name, port and peer list differ.</li>
+      <li>Solid lines: Erlang distribution, node to node.</li>
+      <li>Dotted lines: each node's own window, and browsers over HTTP.</li>
+      <li>Each node keeps its own copy of the room in memory.</li>
+      <li>No database and no leader.</li>
+    </ul>
+  </div>
+  <aside>Speaker: Trace a message with a finger. Typed in A's window, then A straight to B and straight to C. It never passes through a third node. epmd, Erlang's name server, does run on the machine: nodes use it to look up each other's port when connecting. It never sees chat messages. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>The window is just another process</h2>
+<pre>handle_info(#wx{event = #wxCommand{}}, State) ->      % Enter or Send
+    ... spawn(fun() -> Self ! {said, relay_room:say(Name, Text)} end) ...
+handle_info({room, entry, Entry}, State) ->           % a new message
+    {noreply, add([Entry | more_entries()], State)};
+handle_info({'DOWN', Room, process, _, _}, State) ->   % the room crashed
+    self() ! join, ...</pre>
+  <ul>
+    <li>GUI events and chat events land in the same mailbox, matched by shape.</li>
+    <li>Sending runs in a helper process, so a slow peer never freezes the window.</li>
+    <li>If the room crashes, the window stays open and rejoins the new one.</li>
+  </ul>
+  <aside>Speaker: From relay_gui.erl. wx turns button clicks and key presses into ordinary Erlang messages, so the window is a gen_server like any other. It joins the room the same way a browser connection does, which is why the GUI needed no changes to the chat code. Closing the window leaves the chat: the node shuts down cleanly and the others see it go. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>Sending one message</h2>
+<pre>ok = gen_server:call(relay_room, {deliver, Message}),          % this node
+{Up, Down} = relay_peers:split(),
+{Receipts, NoReply} =
+    gen_server:multi_call(Up, relay_room, {deliver, Message}, 2000),  % peers</pre>
+  <ul>
+    <li>The same <code>{deliver, Message}</code> goes to our own room process and to every peer's.</li>
+    <li>Each peer that answers counts as a receipt. Anyone else is reported to the sender.</li>
+    <li>It runs in the sender's own process, so a slow peer can't block the room.</li>
+  </ul>
+  <aside>Speaker: From relay_room.erl, say/2. This is location transparency. Waiting at most 2000 ms is our choice: the message is sent once and not retried. "Not confirmed" doesn't mean "not delivered": a frozen node could handle the message after the timeout. That's why the UI says "Not confirmed by B" and not "B didn't get it". About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>Two kinds of failure, two tools</h2>
+  <div class="cols">
+    <div>
+      <p><b>A whole node dies</b></p>
+      <p class="soft">Peers get <code>nodedown</code> from the runtime, show it, and redial every second until it returns.</p>
+    </div>
+    <div>
+      <p><b>One process crashes</b></p>
+      <p class="soft">The supervisor restarts it, plus the children started after it. The node stays up.</p>
+    </div>
+  </div>
+<pre>beam_relay_sup       (one_for_one)
+  relay_core         (rest_for_one)
+    relay_room       history and subscribers
+    relay_peers      watches and redials nodes
+    relay_conn_sup   one process per browser connection
+    relay_http       accepts connections
+  relay_gui          the window</pre>
+  <aside>Speaker: "Let it crash" means don't write defensive code around every bug; let a supervisor put the process back in a known state. A supervisor can't bring back a dead operating system process, though. In our demo a person restarts node B. The peers' job is to survive and to notice when it's back. rest_for_one: later children depend on earlier ones. The window sits beside that group on purpose: a crashed room shouldn't close anyone's window, and a crashed window shouldn't touch the room. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>A node that was away catches up</h2>
+<pre>%% relay_peers, on every nodeup and at startup
+relay_room:sync(Peer)
+
+%% relay_room: ask the peer, keep what we haven't seen
+Known  = #{Id => true || #{type := message, id := Id} &lt;- History},
+Missed = [M || M = #{id := Id} &lt;- Messages, not is_map_key(Id, Known)]</pre>
+  <ul>
+    <li>Pull, not push: the node that was away asks. Nobody tracks who missed what.</li>
+    <li>Every message has a unique id, so merging twice changes nothing.</li>
+    <li>The same code refills a room process the supervisor just restarted.</li>
+  </ul>
+  <aside>Speaker: In the first version a restarted node came back with an empty room. Now B asks A and C for their messages and merges by id. The ask runs in its own process, so a frozen peer can't block the room. Honest limit: it only reaches as far as peers remember (200 entries), and merged order uses the sender's clock, which is fine on one machine. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>Upgrading code without stopping</h2>
+<pre>%% ./relay hot: a hidden node sends the new bytes to each running node
+rpc:call(Node, code, load_binary, [Module, File, Beam])
+
+%% relay_http: each turn of a long-lived loop jumps to the newest version
+{room, Event, Data} -> ..., ?MODULE:event_loop(Socket)</pre>
+  <ul>
+    <li>The BEAM keeps two versions of a module. A fully qualified call switches to the new one.</li>
+    <li>Demo: <code>/flip</code> is unknown, then known on all three nodes. Same OS process, same uptime, same windows.</li>
+    <li>The test checks that the open event streams never closed.</li>
+  </ul>
+  <aside>Speaker: This is the feature Ericsson needed for switches that can't be switched off. Each window's header shows a short fingerprint of the running code: it changes on all three while uptime keeps counting. One subtle bit: a connection process can't have an old function's frame on its stack, or the old code can't be purged, so connection/1 ends in a tail call. Real systems use OTP releases and code_change/3 for state changes; our patch keeps the state shape. About 1.5 minutes.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project background</p>
+  <h2>Processes are cheap</h2>
+<pre>$ ./relay swarm 900
+900 Erlang processes on A, B, C each sent one message at the same moment.
+900 of 900 were confirmed by every connected node, in 10 ms.</pre>
+  <ul>
+    <li>One <code>spawn</code> per message: 300 senders on each node at once.</li>
+    <li>Each one delivers locally, then waits for receipts from both peers.</li>
+    <li><code>./relay crash c</code> kills the room process; its supervisor replaces it in milliseconds.</li>
+  </ul>
+  <aside>Speaker: The time varies from run to run, from under 10 ms to about 50 ms here (10 ms in the recording, with the three windows open); quote a number from your own rehearsal, not ours. It's one laptop, so this is a demo of process cost, not a benchmark. The crash command prints the restart time in microseconds measured inside the node. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project demo</p>
+  <h2>Live demo</h2>
+  <ol>
+    <li><code>./relay start</code>: three windows open. Send from each.</li>
+    <li><code>./relay kill b</code>. B's window vanishes; A and C carry on, and receipts name B as unconfirmed.</li>
+    <li><code>./relay start b</code>. B's window returns and recovers what it missed.</li>
+    <li><code>./relay crash c</code>, then <code>./relay swarm 900</code>.</li>
+    <li><code>/flip</code> fails. <code>patch -p1 &lt; demo/hot-upgrade.patch &amp;&amp; ./relay hot</code>. <code>/flip</code> works.</li>
+  </ol>
+  <aside>Speaker: Keep a terminal below the three windows. Rehearse once. If the live demo fails, play demo/beam-relay-demo.mp4, recorded from the working app with the same steps. Point at: B's window disappearing with its OS process; the "Caught up" line when it returns; C's window staying open through the room crash; the code fingerprint changing in all three headers while uptime keeps counting. The browser view at http://127.0.0.1:4001/wall shows the same thing with animated deliveries, if anyone asks. Afterwards undo the patch: patch -R -p1 &lt; demo/hot-upgrade.patch &amp;&amp; ./relay hot. 4 to 5 minutes.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project demo</p>
+  <h2>B is gone and the room goes on</h2>
+  <img src="img/windows-b-down.png" alt="Recorded demo: B's window is gone; A and C show B unreachable and keep chatting">
+  <aside>Speaker: A frame from the recording. B's window went away with its OS process. A and C show "Lost node B" in red and mark B unreachable in their headers. A's message is already typed and about to go to C. Its receipt will read "Received by A, C. Not confirmed by B." Skip this slide if the live demo worked.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project demo</p>
+  <h2>Upgraded while running</h2>
+  <img src="img/windows-hot-upgrade.png" alt="Recorded demo: after the live upgrade, /flip shows up in all three windows and every header shows the same new code fingerprint">
+  <aside>Speaker: A frame from the recording, seconds after ./relay hot. Each header shows the same new code fingerprint, b42dd1, while uptime keeps counting; the terminal shows the same OS pids. Bea's /flip, refused a moment earlier, now reaches all three windows. Skip this slide if the live demo worked.</aside>
+</section>
+
+<section>
+  <p class="kicker">Project demo</p>
+  <h2>What we checked, and what it doesn't do</h2>
+  <div class="cols">
+    <ul>
+      <li><code>./relay test</code> passes: three real OS processes, their windows, real HTTP</li>
+      <li>Killing A, B or C: the other two exchange messages</li>
+      <li>A frozen peer delays a sender by about 2 seconds, then it's dropped</li>
+      <li>A restarted node, or room, recovers missed messages from its peers</li>
+      <li>A hot upgrade reaches all three nodes without closing a stream or a window</li>
+      <li>A window survives its room crashing and rejoins</li>
+    </ul>
+    <ul class="soft">
+      <li>Catch-up reaches only as far as peers remember (200 entries)</li>
+      <li>No shared global order of messages</li>
+      <li>Not tested: network partitions, separate machines, heavy load</li>
+      <li>No logins and no encryption: localhost only</li>
+    </ul>
+  </div>
+  <aside>Speaker: Be plain about the right column; questions will come from there. We picked availability over consistency: a node accepts a message even when it can't reach a peer, and tells you so. Catch-up is deliberately simple: unique ids make merges safe, and the sender's clock orders them, which is only trustworthy on one machine. About 1 minute.</aside>
+</section>
+
+<section>
+  <p class="kicker">Q&amp;A</p>
+  <h2>Questions</h2>
+  <p>Beam Relay is about 950 lines of Erlang. Besides Erlang/OTP, it needs only the wxWidgets libraries behind wx.</p>
+  <aside>
+    <b>Why not Redis or a database?</b> It would become the center whose failure stops everyone.<br>
+    <b>Is epmd a central server?</b> It runs on each host and only maps node names to ports. Connected nodes don't use it for messages. All three nodes share one here because they run on one machine, so a new connection needs it.<br>
+    <b>Why Erlang instead of Elixir?</b> Same VM and same OTP. The project is about Erlang itself. We also considered WebAssembly in the browser; browsers can't open the raw TCP sockets Erlang distribution normally uses, so it would have added weight without making a tab a peer.<br>
+    <b>Why not WebSockets?</b> Server-sent events plus POST needed no framing code and no dependency, and browsers reconnect on their own.<br>
+    <b>What if two people send at once?</b> Each node shows messages in the order they arrive there, so nodes can disagree.<br>
+    <b>Split network?</b> Not tested. By design each side would keep chatting with whoever it can reach.<br>
+    <b>Security?</b> Any node with the cookie can run code on the others. Fine on localhost, not on the open internet.<br>
+    <b>Isn't hot loading dangerous?</b> It can be: a state change needs code_change/3, and production systems use OTP releases. Our patch adds a function and keeps every state the same.<br>
+    <b>Why does the swarm count change between runs?</b> Scheduling on a shared laptop. It's a demonstration, not a benchmark.<br>
+    <b>Why a window and a browser page?</b> The proposal asked for Erlang's graphics system, so the window is the main way in. The browser page came first and costs nothing extra: both are just subscribers of the same room process.<br>
+    <b>Can it run on separate computers?</b> The code doesn't assume one machine, but ./relay binds everything to 127.0.0.1 and we only tested on one.<br>
+    <b>How big is it?</b> About 950 lines of Erlang, including the window and the control tool. Besides Erlang/OTP it needs only the wxWidgets libraries.
+  </aside>
+</section>
+
+<script>
+  const slides = [...document.querySelectorAll("section")];
+  let i = Math.min(Math.max(Number(location.hash.slice(1)) - 1 || 0, 0), slides.length - 1);
+  function go(n) {
+    i = Math.min(Math.max(n, 0), slides.length - 1);
+    slides.forEach((s, k) => s.classList.toggle("on", k === i));
+    document.getElementById("count").textContent = `${i + 1} / ${slides.length}   N: notes`;
+    history.replaceState(null, "", "#" + (i + 1));
+  }
+  addEventListener("keydown", e => {
+    if (["ArrowRight", "PageDown", " "].includes(e.key)) go(i + 1);
+    else if (["ArrowLeft", "PageUp"].includes(e.key)) go(i - 1);
+    else if (e.key.toLowerCase() === "n") document.body.classList.toggle("notes");
+  });
+  go(i);
+</script>
+</body>
+</html>

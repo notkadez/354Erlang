@@ -1,0 +1,26 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Beam Relay</title>
+  <link rel="icon" href="data:,">
+  <link rel="stylesheet" href="/style.css">
+  <script src="/app.js" defer></script>
+</head>
+<body>
+  <header>
+    <div id="trunk" role="img" aria-label="Connections from this node"></div>
+    <p id="link" role="status">Connecting to this node…</p>
+    <p id="identity"></p>
+    <p id="vitals"></p>
+  </header>
+  <main id="log" aria-live="polite" aria-label="Room messages" tabindex="0"></main>
+  <form id="composer">
+    <p id="error" role="alert" hidden></p>
+    <label>Your name <input id="name" maxlength="24" autocomplete="off" required></label>
+    <label>Message <input id="text" maxlength="500" autocomplete="off" required></label>
+    <button id="send">Send</button>
+  </form>
+</body>
+</html>

@@ -1,0 +1,282 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Beam Relay | cluster wall</title>
+  <link rel="icon" href="data:,">
+  <style>
+    :root { --ground: #061a36; --deep: #030f22; --panel: #0d2850; --rule: #2d5288; --text: #f6f9ff; --soft: #b9cdec;
+      --A: #ffce4a; --B: #62e3c4; --C: #ffa6cb; --down: #ff7a6b; --sync: #9fe8ff;
+      font: 15px/1.35 "Ubuntu Sans", Ubuntu, "Segoe UI", system-ui, sans-serif; }
+    html, body { margin: 0; height: 100%; background: var(--deep); color: var(--text); }
+    body { display: flex; flex-direction: column; overflow: hidden; }
+    .A { --node: var(--A); } .B { --node: var(--B); } .C { --node: var(--C); }
+    .cols { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+
+    /* The cluster deck: one card per node, wires between them drawn from what
+       each node reports about its own links. */
+    #deck { position: relative; flex: none; padding: 48px 0 42px;
+      background: radial-gradient(ellipse at 50% -40%, #12386e 0%, var(--deep) 70%); border-bottom: 1px solid var(--rule); }
+    #title { position: absolute; left: 22px; top: 12px; font-size: 13px; letter-spacing: .18em; text-transform: uppercase; color: var(--soft); }
+    #title b { color: var(--text); letter-spacing: .12em; }
+    #claim { position: absolute; right: 22px; top: 12px; font-size: 13px; letter-spacing: .08em; color: var(--soft); }
+    #wires { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; overflow: visible; }
+    .wire { fill: none; stroke-width: 3; stroke-linecap: round; transition: stroke .3s, opacity .3s; }
+    .wire.up { stroke: #dfe9ff; opacity: .9; filter: drop-shadow(0 0 4px #7fb2ff); }
+    .wire.down { stroke: var(--down); stroke-dasharray: 9 9; opacity: 1; animation: crawl 1s linear infinite; }
+    .wire.unknown { stroke: var(--rule); stroke-dasharray: 2 8; opacity: .8; }
+    .wire-label { font: 600 12px "Ubuntu Mono", monospace; fill: var(--down); }
+    @keyframes crawl { to { stroke-dashoffset: -18; } }
+
+    .card { position: relative; margin: 0 64px; padding: 12px 16px 10px; background: linear-gradient(180deg, #0f2d58, #0a2246);
+      border: 1px solid var(--rule); border-top: 3px solid var(--node); border-radius: 10px; min-height: 154px;
+      box-shadow: 0 8px 30px #0008; transition: filter .4s, border-color .4s, box-shadow .4s; }
+    .card.pulse { box-shadow: 0 0 0 2px var(--node), 0 8px 30px #0008; }
+    .card header { display: flex; align-items: center; gap: 12px; }
+    .disc { box-sizing: border-box; display: grid; place-items: center; width: 44px; height: 44px; border-radius: 50%; background: var(--node);
+      color: var(--ground); font: 800 24px/1 inherit; flex: none; }
+    .name { font: 600 15px "Ubuntu Mono", monospace; }
+    .sub { font-size: 13px; color: var(--soft); }
+    .state { margin-left: auto; font: 700 12px/1 inherit; letter-spacing: .12em; padding: 6px 9px; border-radius: 999px;
+      background: #1d4a2e; color: #8dffb2; border: 1px solid #3fae6a; }
+    .state::before { content: "● "; }
+    .metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px 14px; margin-top: 10px; }
+    .metric span { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--soft); }
+    .metric b { font: 700 21px/1.15 "Ubuntu Mono", monospace; font-variant-numeric: tabular-nums; }
+    .metric svg { display: block; width: 100%; height: 18px; margin-top: 2px; }
+    .metric polyline { fill: none; stroke: var(--node); stroke-width: 1.5; vector-effect: non-scaling-stroke; }
+    .banner { position: absolute; left: 12px; right: 12px; bottom: -36px; padding: 6px 10px; border-radius: 6px;
+      font: 700 13px/1.3 inherit; text-align: center; opacity: 0; transform: translateY(6px); transition: opacity .3s, transform .3s; z-index: 2; }
+    .banner.show { opacity: 1; transform: none; }
+    .banner.hot { background: #ffe27a; color: #2a1d00; }
+    .banner.sync { background: var(--sync); color: #002433; }
+    .banner.crash { background: #c9b6ff; color: #1b0b45; }
+    .banner.down { background: var(--down); color: #1b0400; }
+    .card.down { border-color: var(--down); border-top-color: var(--down); filter: saturate(.25) brightness(.8); }
+    .card.down .state { background: #4a1712; color: #ffb3aa; border-color: var(--down); }
+    .card.down .disc { background: transparent; border: 3px dashed var(--down); color: var(--down); }
+    .card.waiting .state { background: #3a3413; color: #ffe27a; border-color: #b39b2f; }
+
+    #panes { flex: 1; min-height: 0; padding-top: 6px; }
+    iframe { width: 100%; height: 100%; border: 0; background: var(--ground); }
+
+    #clock { float: right; font: 20px "Ubuntu Mono", monospace; color: var(--soft); }
+    #strip { display: none; flex: none; box-sizing: border-box; color: #fff; padding: 12px 20px; border-top: 2px solid var(--rule); height: 176px;
+      font: 600 24px/1.3 "Ubuntu Sans", Ubuntu, "Segoe UI", system-ui, sans-serif; overflow: hidden; background: #000; }
+    #strip pre { margin: 8px 0 0; font: 18px/1.35 "Ubuntu Mono", monospace; color: #d6ffd0; white-space: pre-wrap; }
+  </style>
+</head>
+<body>
+  <!-- Three ordinary chat clients, each loaded from its own node, plus a deck
+       drawn only from what those clients hear. No message passes through this
+       page: it watches the cluster and carries nothing between nodes. -->
+  <section id="deck">
+    <div id="title"><b>Beam Relay</b> · live cluster</div>
+    <div id="claim">3 equal nodes · 0 central servers</div>
+    <svg id="wires" aria-hidden="true"></svg>
+    <div class="cols" id="cards"></div>
+  </section>
+  <div class="cols" id="panes"></div>
+  <div id="strip"><div id="clock"></div><div id="caption"></div><pre id="terminal"></pre></div>
+  <script>
+    const NODES = ["A", "B", "C"];
+    const COLOR = { A: "#ffce4a", B: "#62e3c4", C: "#ffa6cb" };
+    const base = Math.floor(Number(location.port) / 10) * 10; // ports are <base>1..3
+    const origins = NODES.map((_, i) => `http://127.0.0.1:${base + i + 1}`);
+    const $ = (sel, root = document) => root.querySelector(sel);
+    const svgNS = "http://www.w3.org/2000/svg";
+
+    // What the wall knows about each node, filled only from its own browser tab.
+    const state = Object.fromEntries(NODES.map(n => [n, { online: false, seen: false, peers: {}, vitals: null, spark: [], osPid: "" }]));
+    const frames = [], cards = {};
+
+    for (const [i, n] of NODES.entries()) {
+      const frame = document.createElement("iframe");
+      frame.title = `Node ${n}`;
+      frame.src = `${origins[i]}/`;
+      $("#panes").append(frame);
+      frames.push(frame);
+
+      const card = document.createElement("article");
+      card.className = `card ${n} waiting`;
+      card.innerHTML = `
+        <header><div class="disc">${n}</div>
+          <div><div class="name">relay_${n.toLowerCase()}@127.0.0.1</div><div class="sub" data-k="sub">waiting for node ${n}…</div></div>
+          <div class="state" data-k="state">CONNECTING</div></header>
+        <div class="metrics">
+          <div class="metric"><span>Erlang processes</span><b data-k="processes">–</b></div>
+          <div class="metric"><span>Reductions / s</span><b data-k="reductions">–</b><svg viewBox="0 0 40 18" preserveAspectRatio="none"><polyline data-k="spark"/></svg></div>
+          <div class="metric"><span>Memory</span><b data-k="memory">–</b></div>
+          <div class="metric"><span>Messages in</span><b data-k="delivered">–</b></div>
+          <div class="metric"><span>Uptime</span><b data-k="uptime">–</b></div>
+          <div class="metric"><span>Code</span><b data-k="code">–</b></div>
+        </div>
+        <div class="banner" data-k="banner"></div>`;
+      $("#cards").append(card);
+      cards[n] = card;
+    }
+    const field = (n, k) => $(`[data-k="${k}"]`, cards[n]);
+
+    // ---- wires ------------------------------------------------------------
+    const PAIRS = [["A", "B"], ["B", "C"], ["A", "C"]];
+    const wires = {};
+    for (const [x, y] of PAIRS) {
+      const path = document.createElementNS(svgNS, "path");
+      path.setAttribute("class", "wire unknown");
+      $("#wires").append(path);
+      wires[x + y] = path;
+    }
+    const dots = document.createElementNS(svgNS, "g");
+    $("#wires").append(dots);
+
+    function layout() {
+      const deck = $("#deck").getBoundingClientRect();
+      const box = n => { const r = cards[n].getBoundingClientRect(); return { l: r.left - deck.left, r: r.right - deck.left, t: r.top - deck.top, b: r.bottom - deck.top, w: r.width }; };
+      const [a, b, c] = NODES.map(box);
+      const mid = a.t + (a.b - a.t) / 2;
+      wires.AB.setAttribute("d", `M${a.r},${mid} L${b.l},${mid}`);
+      wires.BC.setAttribute("d", `M${b.r},${mid} L${c.l},${mid}`);
+      const ax = a.l + a.w * .5, cx = c.l + c.w * .5;
+      wires.AC.setAttribute("d", `M${ax},${a.t} C${ax},${a.t - 44} ${cx},${a.t - 44} ${cx},${a.t}`);
+    }
+    addEventListener("resize", layout);
+
+    // A link is drawn up only when every live end says so.
+    function drawWires() {
+      for (const [x, y] of PAIRS) {
+        const views = [[x, y], [y, x]].filter(([me]) => state[me].online).map(([me, other]) => state[me].peers[other]);
+        const cls = views.length === 0 ? "unknown" : views.every(Boolean) ? "up" : "down";
+        wires[x + y].setAttribute("class", `wire ${cls}`);
+      }
+    }
+
+    // ---- packets: one dot per real delivery a receiving node reported -------
+    const flying = [];
+    function launch(from, to, delay = 0) {
+      if (from === to || flying.length > 140) return;
+      const key = PAIRS.find(([x, y]) => (x === from && y === to) || (x === to && y === from)).join("");
+      const dot = document.createElementNS(svgNS, "circle");
+      dot.setAttribute("r", 6);
+      dot.setAttribute("fill", COLOR[from]);
+      dot.style.filter = `drop-shadow(0 0 6px ${COLOR[from]})`;
+      dots.append(dot);
+      flying.push({ dot, path: wires[key], reverse: key[0] !== from, start: performance.now() + delay, to });
+      if (flying.length === 1) requestAnimationFrame(fly);
+    }
+    function fly(now) {
+      for (let i = flying.length - 1; i >= 0; i--) {
+        const f = flying[i], t = Math.min(1, Math.max(0, (now - f.start) / 650));
+        const len = f.path.getTotalLength(), e = t < .5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
+        const p = f.path.getPointAtLength(len * (f.reverse ? 1 - e : e));
+        f.dot.setAttribute("cx", p.x); f.dot.setAttribute("cy", p.y);
+        f.dot.style.opacity = now < f.start ? 0 : 1;
+        if (t >= 1) { f.dot.remove(); flying.splice(i, 1); pulse(f.to); }
+      }
+      if (flying.length) requestAnimationFrame(fly);
+    }
+    function pulse(n) {
+      cards[n].classList.add("pulse");
+      clearTimeout(cards[n].pulseTimer);
+      cards[n].pulseTimer = setTimeout(() => cards[n].classList.remove("pulse"), 160);
+    }
+
+    function banner(n, cls, text, ms = 4500) {
+      const b = field(n, "banner");
+      b.className = `banner ${cls} show`;
+      b.textContent = text;
+      clearTimeout(b.timer);
+      if (ms) b.timer = setTimeout(() => b.classList.remove("show"), ms);
+    }
+
+    // ---- vitals -------------------------------------------------------------
+    const compact = x => x >= 1e6 ? `${(x / 1e6).toFixed(1)}M` : x >= 1e3 ? `${(x / 1e3).toFixed(1)}k` : String(x);
+    const duration = ms => { const s = Math.floor(ms / 1000), m = Math.floor(s / 60); return m ? `${m}m ${String(s % 60).padStart(2, "0")}s` : `${s}s`; };
+
+    function vitals(n, v) {
+      const s = state[n], old = s.vitals;
+      if (old) {
+        if (old.code !== v.code) banner(n, "hot", `Code upgraded live: ${old.code} → ${v.code}. Same OS process, still up.`, 7000);
+        else if (old.room !== v.room) banner(n, "crash", `Room process ${old.room} died. Supervisor started ${v.room}.`, 6000);
+      }
+      s.vitals = v;
+      s.spark = [...s.spark, v.reductions].slice(-40);
+      field(n, "processes").textContent = v.processes;
+      field(n, "reductions").textContent = compact(v.reductions);
+      field(n, "memory").textContent = `${(v.memory / 1048576).toFixed(1)} MB`;
+      field(n, "delivered").textContent = v.delivered;
+      field(n, "uptime").textContent = duration(v.uptime);
+      field(n, "code").textContent = v.code;
+      const top = Math.max(...s.spark, 1);
+      field(n, "spark").setAttribute("points", s.spark.map((r, i) => `${i + 40 - s.spark.length},${17 - (r / top) * 16}`).join(" "));
+    }
+
+    function setOnline(n, online) {
+      const s = state[n], card = cards[n];
+      s.online = online;
+      card.classList.remove("waiting");
+      card.classList.toggle("down", !online);
+      field(n, "state").textContent = online ? "LIVE" : "DOWN";
+      field(n, "sub").textContent = online ? `OS pid ${s.osPid} · room ${s.vitals?.room ?? ""}` : `no answer on port ${base + NODES.indexOf(n) + 1}`;
+      if (!online && s.seen) banner(n, "down", `Node ${n} is gone. The other two carry on.`, 0);
+      if (online) field(n, "banner").classList.remove("show");
+      drawWires();
+    }
+
+    // ---- what the three tabs tell us ------------------------------------------
+    addEventListener("message", e => {
+      const i = frames.findIndex(f => f.contentWindow === e.source);
+      if (i < 0 || e.origin !== origins[i] || !e.data?.beam) return;
+      const n = NODES[i], s = state[n], d = e.data.data;
+      switch (e.data.beam) {
+        case "snapshot": {
+          const restarted = s.seen && s.osPid !== d.os_pid;
+          clearTimeout(s.lostTimer);
+          s.lostTimer = null;
+          s.osPid = d.os_pid;
+          s.peers = Object.fromEntries(d.peers.map(p => [p.node, p.up]));
+          setOnline(n, true);
+          if (restarted) s.vitals = null; // a new OS process: nothing to compare with
+          vitals(n, d.vitals);
+          if (restarted) banner(n, "sync", `Node ${n} is back as a new OS process (pid ${d.os_pid}).`, 5000);
+          s.seen = true;
+          break;
+        }
+        case "peers": s.peers = Object.fromEntries(d.map(p => [p.node, p.up])); drawWires(); break;
+        case "vitals": vitals(n, d); field(n, "sub").textContent = `OS pid ${s.osPid} · room ${d.room}`; break;
+        case "entry": if (d.type === "message") { if (d.node === n) pulse(n); else launch(d.node, n); } break;
+        case "sync": {
+          banner(n, "sync", `Caught up: ${d.count} missed message${d.count === 1 ? "" : "s"} recovered from node ${d.node}.`, 6000);
+          for (let k = 0; k < Math.min(d.count, 12); k++) launch(d.node, n, k * 90);
+          break;
+        }
+        // A restarted room reconnects within about a second; only a longer
+        // silence counts as the node being down.
+        case "offline":
+          if (!s.lostTimer && (s.online || !s.seen))
+            s.lostTimer = setTimeout(() => { s.lostTimer = null; setOnline(n, false); }, s.seen ? 1600 : 3000);
+          break;
+      }
+    });
+
+    // A node that was down when this page loaded leaves an error page in its
+    // frame, which reports nothing. Show it as down and keep reloading it.
+    setInterval(() => NODES.forEach((n, i) => {
+      if (state[n].seen) return;
+      setOnline(n, false);
+      frames[i].src = `${origins[i]}/`;
+    }), 3000);
+
+    requestAnimationFrame(layout);
+
+    // Presenter strip, used while recording: captions, the output of commands run
+    // in a terminal, and a clock so the pacing can be checked.
+    setInterval(() => { $("#clock").textContent = new Date().toLocaleTimeString([], { hour12: false }); }, 250);
+    window.show = (caption, terminal) => {
+      $("#strip").style.display = "block";
+      $("#caption").textContent = caption;
+      if (terminal !== undefined) $("#terminal").textContent = terminal;
+      requestAnimationFrame(layout);
+    };
+  </script>
+</body>
+</html>

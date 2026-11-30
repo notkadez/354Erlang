@@ -1,0 +1,11 @@
+--- a/src/relay_text.erl
++++ b/src/relay_text.erl
+@@ -23,6 +23,8 @@
+ 
+ format(<<"/shrug", Rest/binary>>) ->
+     {ok, string:trim(<<(string:trim(Rest))/binary, " ¯\\_(ツ)_/¯"/utf8>>)};
++format(<<"/flip", Rest/binary>>) ->
++    {ok, <<"(╯°□°)╯︵ ┻━┻ "/utf8, (string:trim(Rest))/binary>>};
+ format(<<"/", _/binary>> = Text) ->
+     [Command | _] = string:split(Text, " "),
+     {error, <<"Node ", (relay_peers:label(node()))/binary, " doesn't know ", Command/binary, " yet.">>};
